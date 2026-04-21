@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Magnetic Cube Puzzle</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  /* cell size: fits 5 cols + 4 gaps(3px) + grid padding(20px) + border(4px) in viewport */
+  --cs: min(76px, calc((100vw - 44px) / 5));
+}
+
+body {
+  background: #060b18;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Courier New', monospace;
+  color: #00ffff;
+  background-image:
+    linear-gradient(rgba(0,255,255,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,255,0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  overflow: hidden;
+  padding: 10px 0 16px;
+}
+
+h1 {
+  font-size: clamp(0.9rem, 3.5vw, 1.4rem);
+  letter-spacing: 0.2em;
+  color: #ff7700;
+  text-shadow: 0 0 10px #ff7700, 0 0 25px rgba(255,119,0,0.5);
+  margin-bottom: 4px;
+  text-align: center;
+}
+
+#subtitle {
+  font-size: clamp(0.6rem, 2vw, 0.72rem);
+  color: #0088dd;
+  letter-spacing: 0.1em;
+  margin-bottom: 12px;
+  opacity: 0.85;
+}
+
+#game-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+#grid {
+  display: grid;
+  grid-template-columns: repeat(5, var(--cs));
+  grid-template-rows: repeat(6, var(--cs));
+  gap: 3px;
+  background: #040912;
+  padding: 10px;
+  border: 2px solid #00cccc;
+  box-shadow: 0 0 30px rgba(0,200,255,0.25), 0 0 60px rgba(0,100,200,0.1);
+  border-radius: 5px;
+}
+
+/* ── cell base ── */
+.cell {
+  width: var(--cs);
+  height: var(--cs);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.c-empty {
+  background: #0b1528;
+  border: 1px solid rgba(0,200,255,0.06);
+}
+
+.c-wall {
+  background: #0e0e1c;
+  border: 2px solid #222244;
+}
+.c-wall::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0px, transparent 6px,
+    rgba(40,40,80,0.45) 6px, rgba(40,40,80,0.45) 12px
+  );
+}
+.c-wall::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 2px solid #1a1a38;
+  border-radius: 2px;
+}
+
+.c-charge {
+  background: #0b1528;
+  border: 1px solid rgba(0,200,255,0.06);
+}
+
+.charge-port {
+  width: calc(var(--cs) * 0.74);
+  height: calc(var(--cs) * 0.74);
+  border-radius: 50%;
+  border: 3px solid #0055ff;
+  box-shadow: 0 0 12px #0055ff, inset 0 0 12px rgba(0,60,255,0.15);
+  animation: portPulse 1.6s ease-in-out infinite;
+  position: absolute;
+  pointer-events: none;
+}
+@keyframes portPulse {
+  0%,100% { opacity: 0.75; box-shadow: 0 0 8px #0055ff, inset 0 0 8px rgba(0,60,255,0.1); }
+  50%      { opacity: 1;    box-shadow: 0 0 22px #0077ff, 0 0 44px rgba(0,80,255,0.25), inset 0 0 18px rgba(0,80,255,0.2); }
+}
+
+.power-core {
+  width: calc(var(--cs) * 0.66);
+  height: calc(var(--cs) * 0.66);
+  border-radius: 7px;
+  background: linear-gradient(140deg, #ff4400 0%, #cc1100 100%);
+  border: 2px solid #ff7755;
+  box-shadow: 0 0 16px rgba(255,60,0,0.65), inset 0 0 8px rgba(255,120,60,0.25);
+  position: relative;
+  z-index: 3;
+  transition: background 0.35s, border-color 0.35s, box-shadow 0.35s;
+}
+.power-core::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--cs) * 0.1);
+  border: 1px solid rgba(255,180,140,0.35);
+  border-radius: 4px;
+}
+.power-core.charged {
+  background: linear-gradient(140deg, #00ff66 0%, #009933 100%);
+  border-color: #55ffaa;
+  box-shadow: 0 0 18px rgba(0,255,80,0.7), inset 0 0 10px rgba(50,255,130,0.3);
+}
+.power-core.charged::after { border-color: rgba(100,255,180,0.5); }
+
+.maggie {
+  width: calc(var(--cs) * 0.76);
+  height: calc(var(--cs) * 0.76);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--cs) * 0.06);
+  background: linear-gradient(145deg, #ff9900 0%, #cc5500 100%);
+  border-radius: 9px;
+  border: 2px solid #ffbb55;
+  box-shadow: 0 0 18px rgba(255,140,0,0.55), inset 0 2px 0 rgba(255,220,150,0.3);
+  position: relative;
+  z-index: 3;
+}
+.maggie-head {
+  width: calc(var(--cs) * 0.47);
+  height: calc(var(--cs) * 0.26);
+  background: #cc5500;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--cs) * 0.1);
+}
+.maggie-eye {
+  width: calc(var(--cs) * 0.12);
+  height: calc(var(--cs) * 0.12);
+  background: #00ccff;
+  border-radius: 50%;
+  box-shadow: 0 0 7px #00eeff, 0 0 14px rgba(0,200,255,0.6);
+  animation: blink 4s ease-in-out infinite;
+}
+@keyframes blink {
+  0%,88%,100% { transform: scaleY(1); }
+  92%          { transform: scaleY(0.08); }
+}
+.maggie-body {
+  width: calc(var(--cs) * 0.45);
+  height: calc(var(--cs) * 0.14);
+  background: #b34800;
+  border-radius: 3px;
+  border: 1px solid #ffaa44;
+  position: relative;
+}
+.maggie-body::before,
+.maggie-body::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  width: calc(var(--cs) * 0.08);
+  height: calc(var(--cs) * 0.05);
+  background: #ff9900;
+  border-radius: 1px;
+}
+.maggie-body::before { left: 4px; }
+.maggie-body::after  { right: 4px; }
+
+/* ── clear overlay ── */
+#clear-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: rgba(2,8,24,0.93);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  z-index: 100;
+}
+#clear-overlay.show { display: flex; }
+#clear-title {
+  font-size: clamp(1rem, 4vw, 1.35rem);
+  color: #00ff88;
+  letter-spacing: 0.15em;
+  text-shadow: 0 0 18px #00ff88, 0 0 40px rgba(0,255,136,0.4);
+  text-align: center;
+  line-height: 1.6;
+  animation: glow 1.1s ease-in-out infinite alternate;
+}
+@keyframes glow {
+  from { opacity: 0.8; text-shadow: 0 0 12px #00ff88; }
+  to   { opacity: 1;   text-shadow: 0 0 28px #00ff88, 0 0 55px rgba(0,255,136,0.45); }
+}
+#clear-sub {
+  margin-top: 14px;
+  font-size: 0.75rem;
+  color: #0099dd;
+  letter-spacing: 0.18em;
+}
+
+/* ── bottom controls ── */
+#controls {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+#moves-display {
+  font-size: 0.82rem;
+  letter-spacing: 0.12em;
+  color: #00cccc;
+}
+#moves-display span { color: #ffcc00; }
+
+#reboot-btn {
+  background: transparent;
+  border: 2px solid #ff7700;
+  color: #ff7700;
+  padding: 8px 18px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  text-transform: uppercase;
+  transition: background 0.2s, box-shadow 0.2s, transform 0.1s;
+  box-shadow: 0 0 10px rgba(255,119,0,0.25);
+  -webkit-tap-highlight-color: transparent;
+}
+#reboot-btn:hover, #reboot-btn:active {
+  background: rgba(255,119,0,0.12);
+  box-shadow: 0 0 22px rgba(255,119,0,0.5);
+}
+
+/* ── D-pad ── */
+#dpad {
+  display: grid;
+  grid-template-areas:
+    ". up ."
+    "left . right"
+    ". down .";
+  grid-template-columns: 52px 52px 52px;
+  grid-template-rows: 52px 52px 52px;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.dpad-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,30,60,0.7);
+  border: 2px solid #0055aa;
+  border-radius: 8px;
+  color: #00aaff;
+  font-size: 1.3rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  box-shadow: 0 0 8px rgba(0,80,180,0.3);
+}
+.dpad-btn:active, .dpad-btn.pressed {
+  background: rgba(0,80,160,0.5);
+  border-color: #00aaff;
+  box-shadow: 0 0 16px rgba(0,150,255,0.5);
+}
+
+#btn-up    { grid-area: up; }
+#btn-left  { grid-area: left; }
+#btn-right { grid-area: right; }
+#btn-down  { grid-area: down; }
+
+#instructions {
+  margin-top: 8px;
+  font-size: 0.6rem;
+  color: #2a3d55;
+  text-align: center;
+  letter-spacing: 0.05em;
+  line-height: 1.9;
+}
+</style>
+</head>
+<body>
+
+<h1>⚡ MAGNETIC CUBE PUZZLE ⚡</h1>
+<p id="subtitle">[ マグネティック・キューブ・パズル ]</p>
+
+<div id="game-wrap">
+  <div id="grid"></div>
+  <div id="clear-overlay">
+    <div id="clear-title">SYSTEM CHARGED!<br>システム充電完了！</div>
+    <div id="clear-sub">▶ ALL POWER CORES LINKED ◀</div>
+  </div>
+</div>
+
+<div id="controls">
+  <div id="moves-display">MOVES : <span id="move-count">0</span></div>
+  <button id="reboot-btn" onclick="reboot()">⟳ REBOOT</button>
+</div>
+
+<div id="dpad">
+  <button class="dpad-btn" id="btn-up">▲</button>
+  <button class="dpad-btn" id="btn-left">◀</button>
+  <button class="dpad-btn" id="btn-right">▶</button>
+  <button class="dpad-btn" id="btn-down">▼</button>
+</div>
+
+<p id="instructions">
+  ↑↓←→ / WASD / スワイプ / ボタン &nbsp;: マギーを移動<br>
+  赤いパワーコアを青いチャージポートへ運ぼう<br>
+  ⚠ コア同士が隣接しているときは押せない
+</p>
+
+<script>
+const ROWS = 6, COLS = 5;
+const EMPTY = 0, WALL = 1, CHARGE = 2;
+const NONE  = 0, CORE = 1, MAGGIE = 2;
+
+const INIT_STATIC = [
+  [WALL,  EMPTY, CHARGE, EMPTY, WALL ],
+  [EMPTY, EMPTY, CHARGE, EMPTY, WALL ],
+  [EMPTY, EMPTY, CHARGE, EMPTY, EMPTY],
+  [EMPTY, EMPTY, CHARGE, EMPTY, EMPTY],
+  [EMPTY, EMPTY, CHARGE, EMPTY, WALL ],
+  [WALL,  EMPTY, CHARGE, EMPTY, WALL ],
+];
+const INIT_DYNAMIC = [
+  [NONE, NONE, NONE, NONE, NONE ],
+  [NONE, CORE, NONE, CORE, NONE ],
+  [NONE, NONE, NONE, CORE, NONE ],
+  [NONE, CORE, NONE, NONE, MAGGIE],
+  [NONE, CORE, NONE, CORE, NONE ],
+  [NONE, NONE, NONE, NONE, NONE ],
+];
+const TOTAL_CORES = 6;
+
+let board, dyn, maggie, moves, cleared;
+
+function clone(arr) { return arr.map(r => r.slice()); }
+
+function init() {
+  board   = clone(INIT_STATIC);
+  dyn     = clone(INIT_DYNAMIC);
+  moves   = 0;
+  cleared = false;
+  maggie  = findMaggie();
+  document.getElementById('move-count').textContent = 0;
+  document.getElementById('clear-overlay').classList.remove('show');
+  render();
+}
+
+function findMaggie() {
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      if (dyn[r][c] === MAGGIE) return { r, c };
+}
+
+function move(dr, dc) {
+  if (cleared) return;
+  const nr = maggie.r + dr, nc = maggie.c + dc;
+  if (!inBounds(nr, nc) || board[nr][nc] === WALL) return;
+
+  if (dyn[nr][nc] === CORE) {
+    const cr = nr + dr, cc = nc + dc;
+    if (!inBounds(cr, cc) || board[cr][cc] === WALL || dyn[cr][cc] === CORE) return;
+    dyn[cr][cc] = CORE;
+    dyn[nr][nc] = NONE;
+  }
+
+  dyn[maggie.r][maggie.c] = NONE;
+  dyn[nr][nc] = MAGGIE;
+  maggie = { r: nr, c: nc };
+  moves++;
+  document.getElementById('move-count').textContent = moves;
+  render();
+  checkWin();
+}
+
+function inBounds(r, c) { return r >= 0 && r < ROWS && c >= 0 && c < COLS; }
+
+function checkWin() {
+  let n = 0;
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      if (dyn[r][c] === CORE && board[r][c] === CHARGE) n++;
+  if (n === TOTAL_CORES) {
+    cleared = true;
+    document.getElementById('clear-overlay').classList.add('show');
+  }
+}
+
+function render() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      const st = board[r][c], dy = dyn[r][c];
+
+      if (st === WALL) {
+        cell.classList.add('c-wall');
+      } else if (st === CHARGE) {
+        cell.classList.add('c-charge');
+        if (dy !== CORE) {
+          const port = document.createElement('div');
+          port.className = 'charge-port';
+          cell.appendChild(port);
+        }
+        if (dy === CORE)   cell.appendChild(makeCore(true));
+        if (dy === MAGGIE) cell.appendChild(makeMaggie());
+      } else {
+        cell.classList.add('c-empty');
+        if (dy === CORE)   cell.appendChild(makeCore(false));
+        if (dy === MAGGIE) cell.appendChild(makeMaggie());
+      }
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function makeCore(onCharge) {
+  const el = document.createElement('div');
+  el.className = 'power-core' + (onCharge ? ' charged' : '');
+  return el;
+}
+
+function makeMaggie() {
+  const el = document.createElement('div');
+  el.className = 'maggie';
+  el.innerHTML =
+    '<div class="maggie-head">' +
+      '<div class="maggie-eye"></div>' +
+      '<div class="maggie-eye"></div>' +
+    '</div>' +
+    '<div class="maggie-body"></div>';
+  return el;
+}
+
+// ─── keyboard ────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  switch (e.key) {
+    case 'ArrowUp':    case 'w': case 'W': e.preventDefault(); move(-1, 0); break;
+    case 'ArrowDown':  case 's': case 'S': e.preventDefault(); move( 1, 0); break;
+    case 'ArrowLeft':  case 'a': case 'A': e.preventDefault(); move( 0,-1); break;
+    case 'ArrowRight': case 'd': case 'D': e.preventDefault(); move( 0, 1); break;
+    case 'r': case 'R': reboot(); break;
+  }
+});
+
+// ─── D-pad buttons ───────────────────────────────────────
+function dpadPress(btn, dr, dc) {
+  btn.classList.add('pressed');
+  move(dr, dc);
+  setTimeout(() => btn.classList.remove('pressed'), 150);
+}
+
+document.getElementById('btn-up').addEventListener('pointerdown',    e => { e.preventDefault(); dpadPress(e.currentTarget, -1,  0); });
+document.getElementById('btn-down').addEventListener('pointerdown',  e => { e.preventDefault(); dpadPress(e.currentTarget,  1,  0); });
+document.getElementById('btn-left').addEventListener('pointerdown',  e => { e.preventDefault(); dpadPress(e.currentTarget,  0, -1); });
+document.getElementById('btn-right').addEventListener('pointerdown', e => { e.preventDefault(); dpadPress(e.currentTarget,  0,  1); });
+
+// ─── swipe on grid ───────────────────────────────────────
+let touchStart = null;
+
+document.getElementById('game-wrap').addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  touchStart = { x: t.clientX, y: t.clientY };
+}, { passive: false });
+
+document.getElementById('game-wrap').addEventListener('touchend', e => {
+  e.preventDefault();
+  if (!touchStart) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStart.x;
+  const dy = t.clientY - touchStart.y;
+  touchStart = null;
+  const minSwipe = 20;
+  if (Math.abs(dx) < minSwipe && Math.abs(dy) < minSwipe) return;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    move(0, dx > 0 ? 1 : -1);
+  } else {
+    move(dy > 0 ? 1 : -1, 0);
+  }
+}, { passive: false });
+
+function reboot() { init(); }
+init();
+</script>
+</body>
+</html>
